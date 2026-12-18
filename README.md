@@ -45,6 +45,7 @@ A second, independent module, `nonlinear.{js,wasm}` (factory
 |-------------------------------------------|------------------------------------------|
 | `l1Spectrum(rows, cols, entries)`         | `ComputeL1NonlinearSpectrum` (src_l1spectrum) |
 | `l1SNumbers(rows, cols, entries, method)` | `ComputeL1SNumbers`, method `"slp"` or `"es"`, certified |
+| `linf1Spectrum(rows, cols, entries)`      | `ComputeInfOneNonlinearSpectrum`, A : l^inf -> l^1, n <= 7 |
 | `paretoSpectrum(n, entries, mode)`        | src_pareto, mode `"exact"`, `"certify"`, `"float"` or `"sample"` |
 
 The entries are a plain JS array of strings (integers or `p/q`), row-major.

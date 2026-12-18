@@ -1,14 +1,16 @@
 // Copyright (C) 2026 Mathieu Dutour Sikiric <mathieu.dutour@gmail.com>
 //
 // WebAssembly bindings (Emscripten / embind) of Nonlinear_matrix_computation:
-// the nonlinear spectrum and the s-numbers of a matrix acting on l^1
-// (src_l1spectrum), and the Pareto spectrum (src_pareto).
+// the nonlinear spectrum and the s-numbers of a matrix acting on l^1, the
+// nonlinear spectrum of a matrix l^inf -> l^1 (src_l1spectrum), and the
+// Pareto spectrum (src_pareto).
 //
 // JS API (after loading the module):
 //   const m = await createNonlinearModule();
 //   const s = JSON.parse(m.paretoSpectrum(n, ["8", "-1", "3", "4"], "exact"));
 //   const t = JSON.parse(m.l1Spectrum(rows, cols, entries));
 //   const u = JSON.parse(m.l1SNumbers(rows, cols, entries, "slp"));
+//   const w = JSON.parse(m.linf1Spectrum(rows, cols, entries));
 //
 // Matrix entries are strings in row-major order: integers or rationals p/q.
 // Each function returns a JSON string. On an error the object has a single
@@ -20,7 +22,7 @@
 #include "NumberTheoryCommon.h"
 #include "MAT_Matrix.h"
 #include "Pareto_Spectrum.h"
-#include "L1Spec_NonlinearSpectrum.h"
+#include "L1Spec_InfToOne.h"
 #include "L1Spec_SNumbers.h"
 // clang-format on
 
@@ -262,6 +264,30 @@ std::string paretoSpectrum(int n, emscripten::val const &entries,
 // The nonlinear spectrum on l^1
 //
 
+std::string spectrum_json(int rows, int cols, T const &norm,
+                          L1NonlinearSpectrum<T> const &spec) {
+  std::string out = "{\"rows\":" + std::to_string(rows) +
+                    ",\"cols\":" + std::to_string(cols) +
+                    ",\"norm\":" + jval(norm) +
+                    ",\"nRays\":" + std::to_string(spec.n_rays) +
+                    ",\"eigenvalues\":[";
+  for (size_t i = 0; i < spec.eigenvalues.size(); i++) {
+    auto const &e = spec.eigenvalues[i];
+    if (i > 0)
+      out += ",";
+    out += "{\"value\":" + jval(e.lambda) + ",\"approx\":" +
+           jdouble(UniversalScalarConversion<double, T>(e.lambda)) +
+           ",\"nRays\":" + std::to_string(e.rays.size());
+    if (!e.rays.empty()) {
+      auto const &r = e.rays.front();
+      out += ",\"x\":" + jvec(r.x) + ",\"u\":" + jvec(r.cert.u) +
+             ",\"v\":" + jvec(r.cert.v);
+    }
+    out += "}";
+  }
+  return out + "]}";
+}
+
 std::string l1Spectrum(int rows, int cols,
                        emscripten::val const &entries) {
   return guarded([&]() -> std::string {
@@ -270,26 +296,26 @@ std::string l1Spectrum(int rows, int cols,
       throw std::runtime_error(
           "the exact spectrum is limited to n <= 9 columns and m <= 12 rows");
     L1NonlinearSpectrum<T> spec = ComputeL1NonlinearSpectrum(A, null_stream);
-    std::string out = "{\"rows\":" + std::to_string(rows) +
-                      ",\"cols\":" + std::to_string(cols) +
-                      ",\"norm\":" + jval(L1OperatorNorm(A)) +
-                      ",\"nRays\":" + std::to_string(spec.n_rays) +
-                      ",\"eigenvalues\":[";
-    for (size_t i = 0; i < spec.eigenvalues.size(); i++) {
-      auto const &e = spec.eigenvalues[i];
-      if (i > 0)
-        out += ",";
-      out += "{\"value\":" + jval(e.lambda) + ",\"approx\":" +
-             jdouble(UniversalScalarConversion<double, T>(e.lambda)) +
-             ",\"nRays\":" + std::to_string(e.rays.size());
-      if (!e.rays.empty()) {
-        auto const &r = e.rays.front();
-        out += ",\"x\":" + jvec(r.x) + ",\"u\":" + jvec(r.cert.u) +
-               ",\"v\":" + jvec(r.cert.v);
-      }
-      out += "}";
-    }
-    return out + "]}";
+    return spectrum_json(rows, cols, L1OperatorNorm(A), spec);
+  });
+}
+
+//
+// The nonlinear spectrum of l^inf -> l^1: the critical values of
+// ||A x||_1 / ||x||_inf. The largest one is ||A||_{inf->1}.
+//
+
+std::string linf1Spectrum(int rows, int cols,
+                          emscripten::val const &entries) {
+  return guarded([&]() -> std::string {
+    MyMatrix<T> A = read_matrix(rows, cols, entries);
+    if (cols > 7 || rows > 12)
+      throw std::runtime_error(
+          "the exact spectrum is limited to n <= 7 columns and m <= 12 rows");
+    L1NonlinearSpectrum<T> spec =
+        ComputeInfOneNonlinearSpectrum(A, null_stream);
+    T norm = spec.eigenvalues.empty() ? T(0) : spec.eigenvalues.front().lambda;
+    return spectrum_json(rows, cols, norm, spec);
   });
 }
 
@@ -347,4 +373,5 @@ EMSCRIPTEN_BINDINGS(nonlinear_module) {
   emscripten::function("paretoSpectrum", &paretoSpectrum);
   emscripten::function("l1Spectrum", &l1Spectrum);
   emscripten::function("l1SNumbers", &l1SNumbers);
+  emscripten::function("linf1Spectrum", &linf1Spectrum);
 }

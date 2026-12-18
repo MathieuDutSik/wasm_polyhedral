@@ -109,6 +109,11 @@ create().then(m => {
     const d = JSON.parse(m.l1Spectrum(3, 3, ["3","0","0","0","-2","0","0","0","1"]));
     console.log("l1 diag :", JSON.stringify(d.eigenvalues.map(e => e.value)), "norm", d.norm);
     if (d.error || d.eigenvalues.map(e => e.value).join() !== "3,2,1") fail("l1 diag");
+    const h = JSON.parse(m.linf1Spectrum(4, 4, ["1","1","1","1","1","-1","1","-1","1","1","-1","-1","1","-1","-1","1"]));
+    console.log("inf1 H4:", JSON.stringify(h.eigenvalues.map(e => e.value)), "norm", h.norm);
+    if (h.error || h.eigenvalues.map(e => e.value).join() !== "8,4") fail("inf1 H4");
+    const g = JSON.parse(m.linf1Spectrum(3, 3, ["1","0","0","0","2","0","0","0","4"]));
+    if (g.error || g.eigenvalues.map(e => e.value).join() !== "7,6,5,4,3,2,1") fail("inf1 diag");
     // s-numbers of a 3x3 matrix: b_1 = ||A||, certified brackets ordered.
     const A = ["1","2","0","-1","1","3","2","0","1"];
     const sn = JSON.parse(m.l1SNumbers(3, 3, A, "es"));
